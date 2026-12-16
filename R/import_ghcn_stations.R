@@ -351,6 +351,11 @@ import_ghcn_stations <-
 #' reveals the earliest and latest years of data available for each station from
 #' the NOAA database.
 #'
+#' The inventory files are large and can be slow to download, so each is cached
+#' the first time it is imported. Later calls in the same R session (including
+#' with a different `pivot`) reuse the cached copy rather than downloading it
+#' again.
+#'
 #' @param database One of `"hourly"` or `"daily"`, which defines whether to
 #'   import the GHCNh or GHCNd inventory. The way in which these files is
 #'   formatted is different.
@@ -362,8 +367,8 @@ import_ghcn_stations <-
 #'
 #' @param progress The inventory file is large and can be slow to download. Show
 #'   a progress indicator when accessing the inventory? Defaults to `TRUE` in
-#'   interactive R sessions. Passed to `progress` in [readr::read_fwf()] and/or
-#'   [purrr::pmap()].
+#'   interactive R sessions. Passed to `quiet` in [utils::download.file()] and
+#'   `progress` in [readr::read_fwf()].
 #'
 #' @author Jack Davison
 #' @family GHCN functions
@@ -379,60 +384,62 @@ import_ghcn_inventory <-
     database <- rlang::arg_match(database)
     pivot <- rlang::arg_match(pivot)
 
-    if (database == "daily") {
-      inventory <-
-        readr::read_fwf(
-          file = "https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-inventory.txt",
-          col_positions = readr::fwf_widths(
-            c(11L, 9L, 10L, 5L, 5L, 5L),
-            col_names = c(
-              "id",
-              "lat",
-              "lng",
-              "element",
-              "start_year",
-              "end_year"
-            )
-          ),
+    cache_key <- paste0("inventory_", database)
+
+    if (exists(cache_key, envir = .worldmet_cache)) {
+      inventory <- get(cache_key, envir = .worldmet_cache)
+    } else {
+      old_timeout <- options(timeout = 300)
+      on.exit(options(old_timeout), add = TRUE)
+
+      inventory_url <-
+        switch(
+          database,
+          "hourly" = "https://www.ncei.noaa.gov/oa/global-historical-climatology-network/hourly/doc/ghcnh-inventory.txt",
+          "daily" = "https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-inventory.txt"
+        )
+
+      tmp <- tempfile(fileext = ".txt")
+      on.exit(unlink(tmp), add = TRUE)
+      err <- download_retry(inventory_url, tmp, quiet = !progress)
+      if (!is.null(err)) {
+        stop(err)
+      }
+
+      if (database == "daily") {
+        inventory <-
+          readr::read_fwf(
+            file = tmp,
+            col_positions = readr::fwf_widths(
+              c(11L, 9L, 10L, 5L, 5L, 5L),
+              col_names = c(
+                "id",
+                "lat",
+                "lng",
+                "element",
+                "start_year",
+                "end_year"
+              )
+            ),
+            show_col_types = FALSE,
+            progress = progress
+          ) |>
+          dplyr::mutate(
+            start_year = as.integer(.data$start_year),
+            end_year = as.integer(.data$end_year)
+          )
+      }
+
+      if (database == "hourly") {
+        inventory <- readr::read_fwf(
+          tmp,
           show_col_types = FALSE,
           progress = progress
-        ) |>
-        dplyr::mutate(
-          start_year = as.integer(.data$start_year),
-          end_year = as.integer(.data$end_year)
-        ) |>
-        dplyr::mutate(
-          country = trimws(substr(.data$id, 1L, 2L)),
-          network = trimws(substr(.data$id, 3L, 3L)),
-          .after = "id"
         )
-    }
-
-    if (database == "hourly") {
-      temp_inv <- tempfile(fileext = "txt")
-      utils::download.file(
-        "https://www.ncei.noaa.gov/oa/global-historical-climatology-network/hourly/doc/ghcnh-inventory.txt",
-        destfile = temp_inv,
-        quiet = !progress,
-        mode = "wb"
-      )
-
-      inventory <- readr::read_fwf(
-        temp_inv,
-        show_col_types = FALSE,
-        progress = progress
-      )
-      inventory <- dplyr::slice_tail(
-        stats::setNames(inventory, as.vector(t(inventory[1, ]))),
-        n = -1
-      )
-      inventory <-
-        dplyr::mutate(
-          inventory,
-          dplyr::across("YEAR":"DEC", as.integer)
+        inventory <- dplyr::slice_tail(
+          stats::setNames(inventory, as.vector(t(inventory[1, ]))),
+          n = -1
         )
-
-      if (pivot == "wide") {
         inventory <-
           inventory |>
           dplyr::mutate(dplyr::across(-"GHCNh_ID", as.integer)) |>
@@ -440,44 +447,30 @@ import_ghcn_inventory <-
           dplyr::rename("id" = "ghcnh_id")
       }
 
-      if (pivot == "long") {
-        inventory <-
-          inventory |>
-          tidyr::pivot_longer(
-            "JAN":"DEC",
-            names_to = "month",
-            values_to = "count"
-          ) |>
-          dplyr::rename_with(tolower) |>
-          dplyr::mutate(
-            month = factor(
-              .data$month,
-              levels = c(
-                "JAN",
-                "FEB",
-                "MAR",
-                "APR",
-                "MAY",
-                "JUN",
-                "JUL",
-                "AUG",
-                "SEP",
-                "OCT",
-                "NOV",
-                "DEC"
-              )
-            ),
-            dplyr::across(c("year", "count"), as.integer)
-          ) |>
-          dplyr::rename("id" = "ghcnh_id")
-      }
-
       inventory <-
         dplyr::mutate(
           inventory,
           country = trimws(substr(.data$id, 1L, 2L)),
           network = trimws(substr(.data$id, 3L, 3L)),
           .after = "id"
+        )
+
+      assign(cache_key, inventory, envir = .worldmet_cache)
+    }
+
+    if (database == "hourly" && pivot == "long") {
+      inventory <-
+        inventory |>
+        tidyr::pivot_longer(
+          "jan":"dec",
+          names_to = "month",
+          values_to = "count"
+        ) |>
+        dplyr::mutate(
+          month = factor(
+            toupper(.data$month),
+            levels = toupper(month.abb)
+          )
         )
     }
 

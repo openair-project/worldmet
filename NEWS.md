@@ -1,5 +1,9 @@
 # worldmet (development version)
 
+## New Features
+
+- `import_ghcn_inventory()` now caches the inventory per session, so repeated calls (including with a different `pivot`) no longer re-download NOAA's large inventory files. Downloads are also more robust, using a longer timeout and retrying interrupted transfers.
+
 # worldmet 1.2.0
 
 ## New Features

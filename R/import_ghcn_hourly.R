@@ -320,7 +320,7 @@ import_ghcn_hourly <-
 
 #' Download a URL to a file, retrying on partial transfers
 #' @noRd
-download_retry <- function(url, destfile, max_tries = 3) {
+download_retry <- function(url, destfile, max_tries = 3, quiet = TRUE) {
   for (i in seq_len(max_tries)) {
     partial <- FALSE
     err <- NULL
@@ -329,7 +329,7 @@ download_retry <- function(url, destfile, max_tries = 3) {
         utils::download.file(
           url,
           destfile = destfile,
-          quiet = TRUE,
+          quiet = quiet,
           mode = "wb"
         ),
         error = function(e) err <<- e

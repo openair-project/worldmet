@@ -22,8 +22,8 @@ apply to the GHCNd inventory.}
 
 \item{progress}{The inventory file is large and can be slow to download. Show
 a progress indicator when accessing the inventory? Defaults to \code{TRUE} in
-interactive R sessions. Passed to \code{progress} in \code{\link[readr:read_fwf]{readr::read_fwf()}} and/or
-\code{\link[purrr:pmap]{purrr::pmap()}}.}
+interactive R sessions. Passed to \code{quiet} in \code{\link[utils:download.file]{utils::download.file()}} and
+\code{progress} in \code{\link[readr:read_fwf]{readr::read_fwf()}}.}
 }
 \value{
 a \link[tibble:tibble-package]{tibble}
@@ -33,6 +33,12 @@ This function accesses a data inventory of GHCN stations available through
 either the GHCNh or GHCNd. The returned \code{data.frame} contains data which
 reveals the earliest and latest years of data available for each station from
 the NOAA database.
+}
+\details{
+The inventory files are large and can be slow to download, so each is cached
+the first time it is imported. Later calls in the same R session (including
+with a different \code{pivot}) reuse the cached copy rather than downloading it
+again.
 }
 \seealso{
 Other GHCN functions:

@@ -8,6 +8,7 @@ import_ghcn_stations(
   name = NULL,
   country = NULL,
   state = NULL,
+  year = FALSE,
   lat = NULL,
   lng = NULL,
   crs = 4326,
@@ -22,6 +23,32 @@ import_ghcn_stations(
 specific site names, countries and states. \code{country} and \code{state} are
 matched exactly to codes accessed using \code{\link[=import_ghcn_countries]{import_ghcn_countries()}}. \code{name}
 is searched as a sub-string case insensitively.}
+
+\item{year}{Find out when each station has data, and optionally filter
+stations by it. One of:
+\itemize{
+\item \code{FALSE}, the default, which does nothing.
+\item \code{TRUE}, which appends \code{begin} and \code{end} columns giving the date range
+over which each station has data. This is useful for checking when a
+station opened and closed before importing its data.
+\item A numeric year, or vector of years, which appends the \code{begin} and \code{end}
+columns and also filters stations by them. If a single year is given, only
+stations which have data at some point in that year are returned. If a
+sequence (e.g., \code{year = 2010:2020}) or a length-two vector (e.g.,
+\code{year = c(2010, 2020)}) is given, only stations which have data
+spanning the whole period (i.e., began on or before the first year and
+ended on or after the last year) are returned.
+}
+
+These dates are derived from \code{\link[=import_ghcn_inventory]{import_ghcn_inventory()}}, which is a large
+file and can be slow to download the first time it is accessed in an R
+session. For the GHCNh (\code{database = "hourly"}), dates have monthly
+resolution: \code{begin} is the first day of the first month with data and \code{end}
+is the last day of the last month with data. For the GHCNd (\code{database = "daily"}), dates have annual resolution: \code{begin} is 1 January of the first
+year with data and \code{end} is 31 December of the last year with data.
+Stations which do not appear in the inventory will have \code{NA} values (and
+are dropped when filtering). Note that a station may have gaps between
+these two dates.}
 
 \item{lat, lng, n_max}{Decimal latitude (\code{lat}) and longitude (\code{lng}) (or other
 Y/X coordinate if using a different \code{crs}). If provided, the \code{n_max}

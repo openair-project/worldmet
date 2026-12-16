@@ -9,6 +9,34 @@
 #'   matched exactly to codes accessed using [import_ghcn_countries()]. `name`
 #'   is searched as a sub-string case insensitively.
 #'
+#' @param year Find out when each station has data, and optionally filter
+#'   stations by it. One of:
+#'
+#'   - `FALSE`, the default, which does nothing.
+#'
+#'   - `TRUE`, which appends `begin` and `end` columns giving the date range
+#'   over which each station has data. This is useful for checking when a
+#'   station opened and closed before importing its data.
+#'
+#'   - A numeric year, or vector of years, which appends the `begin` and `end`
+#'   columns and also filters stations by them. If a single year is given, only
+#'   stations which have data at some point in that year are returned. If a
+#'   sequence (e.g., `year = 2010:2020`) or a length-two vector (e.g.,
+#'   `year = c(2010, 2020)`) is given, only stations which have data
+#'   spanning the whole period (i.e., began on or before the first year and
+#'   ended on or after the last year) are returned.
+#'
+#'   These dates are derived from [import_ghcn_inventory()], which is a large
+#'   file and can be slow to download the first time it is accessed in an R
+#'   session. For the GHCNh (`database = "hourly"`), dates have monthly
+#'   resolution: `begin` is the first day of the first month with data and `end`
+#'   is the last day of the last month with data. For the GHCNd (`database =
+#'   "daily"`), dates have annual resolution: `begin` is 1 January of the first
+#'   year with data and `end` is 31 December of the last year with data.
+#'   Stations which do not appear in the inventory will have `NA` values (and
+#'   are dropped when filtering). Note that a station may have gaps between
+#'   these two dates.
+#'
 #' @param lat,lng,n_max Decimal latitude (`lat`) and longitude (`lng`) (or other
 #'   Y/X coordinate if using a different `crs`). If provided, the `n_max`
 #'   closest GHCN stations to this coordinate will be returned.
@@ -60,6 +88,7 @@ import_ghcn_stations <-
     name = NULL,
     country = NULL,
     state = NULL,
+    year = FALSE,
     lat = NULL,
     lng = NULL,
     crs = 4326,
@@ -72,6 +101,19 @@ import_ghcn_stations <-
     return = c("table", "sf", "map")
   ) {
     database <- rlang::arg_match(database, c("hourly", "daily"))
+
+    if (rlang::is_bool(year)) {
+      add_year_range <- year
+      filter_years <- NULL
+    } else if (is.numeric(year) && length(year) > 0L && !anyNA(year)) {
+      add_year_range <- TRUE
+      filter_years <- year
+    } else {
+      cli::cli_abort(
+        "{.arg year} must be {.code TRUE}, {.code FALSE}, or a numeric vector of years (e.g., {.code 2020} or {.code 2010:2020}), not {.obj_type_friendly {year}}."
+      )
+    }
+
     return <- rlang::arg_match(return, c("table", "sf", "map"))
 
     cache_key <- paste0("stations_", database)
@@ -146,6 +188,24 @@ import_ghcn_stations <-
         "state",
         "network"
       )))
+
+    if (add_year_range) {
+      meta <-
+        dplyr::left_join(
+          meta,
+          summarise_ghcn_inventory(database),
+          by = "id"
+        )
+    }
+
+    if (!is.null(filter_years)) {
+      meta <-
+        dplyr::filter(
+          meta,
+          as.integer(format(.data$begin, "%Y")) <= min(!!filter_years),
+          as.integer(format(.data$end, "%Y")) >= max(!!filter_years)
+        )
+    }
 
     if (!is.null(name)) {
       meta <- dplyr::filter(meta, grepl(!!name, .data$name, ignore.case = TRUE))
@@ -249,6 +309,21 @@ import_ghcn_stations <-
           "</span></div>",
           "</div>",
 
+          # Data availability section
+          if (add_year_range) {
+            paste0(
+              "<div style='margin-top: 8px;'>",
+              "<div style='font-size: 11px; font-weight: bold; text-transform: uppercase; color: #888; margin-bottom: 4px; border-bottom: 1px solid #eee; padding-bottom: 2px;'>Data Availability</div>",
+              "<div style='display: flex; justify-content: space-between; font-size: 12px; padding: 2px 0;'><span style='color: #555; font-weight: bold;'>Begin</span><span>",
+              fmt_val(meta$begin),
+              "</span></div>",
+              "<div style='display: flex; justify-content: space-between; font-size: 12px; padding: 2px 0;'><span style='color: #555; font-weight: bold;'>End</span><span>",
+              fmt_val(meta$end),
+              "</span></div>",
+              "</div>"
+            )
+          },
+
           "</div>"
         )
         overlays <- c("Stations")
@@ -343,6 +418,82 @@ import_ghcn_stations <-
 
     return(meta)
   }
+
+#' Summarise the GHCN inventory to the first and last date of data per station
+#'
+#' The summary is cached alongside the inventory itself, so it is only computed
+#' once per session.
+#'
+#' @param database One of `"hourly"` or `"daily"`.
+#' @return A tibble with columns `id`, `begin` and `end`.
+#' @noRd
+summarise_ghcn_inventory <- function(database) {
+  cache_key <- paste0("inventory_dates_", database)
+
+  if (exists(cache_key, envir = .worldmet_cache)) {
+    return(get(cache_key, envir = .worldmet_cache))
+  }
+
+  inventory <- import_ghcn_inventory(
+    database = database,
+    pivot = "wide",
+    progress = rlang::is_interactive()
+  )
+
+  if (database == "hourly") {
+    # one row per station-year; find the first and last month with any data
+    has_data <- as.matrix(inventory[tolower(month.abb)]) > 0
+    has_data[is.na(has_data)] <- FALSE
+    any_data <- rowSums(has_data) > 0
+
+    first_month <- max.col(has_data, ties.method = "first")
+    last_month <- 13L - max.col(has_data[, 12:1, drop = FALSE], "first")
+
+    # months since year 0, so that min/max work across years
+    dates <-
+      tibble::tibble(
+        id = inventory$id,
+        first = inventory$year * 12L + first_month - 1L,
+        last = inventory$year * 12L + last_month - 1L
+      )[any_data, ] |>
+      dplyr::summarise(
+        first = min(.data$first),
+        last = max(.data$last),
+        .by = "id"
+      )
+
+    month_start <- function(x) {
+      as.Date(sprintf("%04d-%02d-01", x %/% 12L, x %% 12L + 1L))
+    }
+
+    # `end` is the day before the start of the following month
+    dates <-
+      dplyr::transmute(
+        dates,
+        id = .data$id,
+        begin = month_start(.data$first),
+        end = month_start(.data$last + 1L) - 1L
+      )
+  }
+
+  if (database == "daily") {
+    dates <-
+      inventory |>
+      dplyr::summarise(
+        begin = min(.data$start_year, na.rm = TRUE),
+        end = max(.data$end_year, na.rm = TRUE),
+        .by = "id"
+      ) |>
+      dplyr::mutate(
+        begin = as.Date(paste0(.data$begin, "-01-01")),
+        end = as.Date(paste0(.data$end, "-12-31"))
+      )
+  }
+
+  assign(cache_key, dates, envir = .worldmet_cache)
+
+  dates
+}
 
 #' Import station inventory for the Global Historical Climatology Network
 #'

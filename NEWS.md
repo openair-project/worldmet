@@ -2,6 +2,10 @@
 
 ## New Features
 
+- `import_ghcn_stations()` gains a `year` argument, which helps users check when a station opened and closed before importing its data.
+  - `year = TRUE` appends `begin` and `end` columns giving the date range over which each station has data, derived from `import_ghcn_inventory()`. GHCNh dates have monthly resolution, and GHCNd dates have annual resolution. When `return = "map"`, the dates are also shown in the marker popups.
+  - `year` can also be a numeric vector of years, which appends the same columns and filters stations by them, similar to `year` in `openair::importMeta()`. A single year returns stations with data in that year; a range (e.g., `year = 2010:2020`) returns stations with data spanning the whole period.
+
 - `import_ghcn_inventory()` now caches the inventory per session, so repeated calls (including with a different `pivot`) no longer re-download NOAA's large inventory files. Downloads are also more robust, using a longer timeout and retrying interrupted transfers.
 
 # worldmet 1.2.0

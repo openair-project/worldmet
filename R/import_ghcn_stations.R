@@ -3,6 +3,8 @@
 #' This function accesses a full list of GHCN stations available through either
 #' the GHCNh or GHCNd. As well as the station `id`, needed for importing
 #' measurement data, useful geographic and network metadata is also returned.
+#' The GHCNh station list additionally includes each station's `icao` airport
+#' code and `iso_code` country code, where available.
 #'
 #' @param name,country,state String values to use to filter the metadata for
 #'   specific site names, countries and states. `country` and `state` are
@@ -135,7 +137,7 @@ import_ghcn_stations <-
       meta_url <-
         switch(
           database,
-          "hourly" = "https://www.ncei.noaa.gov/oa/global-historical-climatology-network/hourly/doc/ghcnh-station-list.txt",
+          "hourly" = "https://www.ncei.noaa.gov/oa/global-historical-climatology-network/hourly/doc/ghcnh-station-list.csv",
           "daily" = "https://www.ncei.noaa.gov/pub/data/ghcn/daily/ghcnd-stations.txt"
         )
 
@@ -146,38 +148,51 @@ import_ghcn_stations <-
         stop(err)
       }
 
-      meta <-
-        readr::read_fwf(
-          tmp,
-          col_positions = readr::fwf_positions(
-            start = c(1, 13, 22, 32, 39, 42, 73, 77, 81),
-            end = c(11, 20, 30, 37, 40, 71, 75, 79, NA),
-            col_names = c(
-              "id",
-              "lat",
-              "lng",
-              "elevation",
-              "state",
-              "name",
-              "gsn_flag",
-              "hcn_crn_flag",
-              "wmo_id"
-            )
-          ),
-          col_types = list(
-            readr::col_character(),
-            readr::col_number(),
-            readr::col_number(),
-            readr::col_number(),
-            readr::col_character(),
-            readr::col_character(),
-            readr::col_character(),
-            readr::col_character(),
-            readr::col_character()
-          ),
-          na = c("-999.9", "-999", "-999.0", ""),
-          progress = FALSE
-        )
+      meta_names <- c(
+        "id",
+        "lat",
+        "lng",
+        "elevation",
+        "state",
+        "name",
+        "gsn_flag",
+        "hcn_crn_flag",
+        "wmo_id"
+      )
+      meta_na <- c("-999.9", "-999", "-999.0", "")
+
+      if (database == "hourly") {
+        # the GHCNh station list is also available as a fixed-width file, but
+        # the CSV is easier to parse reliably and includes ICAO & ISO codes
+        meta <-
+          readr::read_csv(
+            tmp,
+            col_names = c(meta_names, "icao", "iso_code"),
+            col_types = "cnnnccccccc",
+            skip = 1L,
+            na = meta_na,
+            progress = FALSE
+          )
+
+        # a few hundred stations have truncated text (e.g., "unkno") in place of
+        # a WMO ID
+        meta$wmo_id[!grepl("^[0-9]+$", meta$wmo_id)] <- NA_character_
+      }
+
+      if (database == "daily") {
+        meta <-
+          readr::read_fwf(
+            tmp,
+            col_positions = readr::fwf_positions(
+              start = c(1, 13, 22, 32, 39, 42, 73, 77, 81),
+              end = c(11, 20, 30, 37, 40, 71, 75, 79, NA),
+              col_names = meta_names
+            ),
+            col_types = "cnnnccccc",
+            na = meta_na,
+            progress = FALSE
+          )
+      }
 
       assign(cache_key, meta, envir = .worldmet_cache)
     }

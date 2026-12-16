@@ -102,6 +102,8 @@ One of:
 This function accesses a full list of GHCN stations available through either
 the GHCNh or GHCNd. As well as the station \code{id}, needed for importing
 measurement data, useful geographic and network metadata is also returned.
+The GHCNh station list additionally includes each station's \code{icao} airport
+code and \code{iso_code} country code, where available.
 }
 \seealso{
 Other GHCN functions:

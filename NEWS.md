@@ -8,6 +8,12 @@
 
 - `import_ghcn_inventory()` now caches the inventory per session, so repeated calls (including with a different `pivot`) no longer re-download NOAA's large inventory files. Downloads are also more robust, using a longer timeout and retrying interrupted transfers.
 
+- `import_ghcn_stations(database = "hourly")` now returns `icao` and `iso_code` columns, giving each station's ICAO airport code and ISO country code where available.
+
+## Bug Fixes
+
+- `import_ghcn_stations(database = "hourly")` now returns correct `wmo_id` values. Previously, the station's ISO country code was included in `wmo_id` (e.g., `"GB"` for a station with no WMO ID, or `"78861 AG"` rather than `"78861"`). The GHCNh station list is now read from NOAA's CSV file rather than the fixed-width text file, and placeholder text in NOAA's WMO ID field (e.g., `"unkno"`) is returned as `NA`.
+
 # worldmet 1.2.0
 
 ## New Features

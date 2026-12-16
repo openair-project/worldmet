@@ -70,6 +70,7 @@ measurement data, useful geographic and network metadata is also returned.</p>
 <span>  name <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  country <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  state <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  year <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  lat <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  lng <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  crs <span class="op">=</span> <span class="fl">4326</span>,</span>
@@ -89,6 +90,30 @@ measurement data, useful geographic and network metadata is also returned.</p>
 specific site names, countries and states. <code>country</code> and <code>state</code> are
 matched exactly to codes accessed using <code><a href="import_ghcn_countries.html">import_ghcn_countries()</a></code>. <code>name</code>
 is searched as a sub-string case insensitively.</p></dd>
+
+
+<dt id="arg-year">year<a class="anchor" aria-label="anchor" href="#arg-year"></a></dt>
+<dd><p>Find out when each station has data, and optionally filter
+stations by it. One of:</p><ul><li><p><code>FALSE</code>, the default, which does nothing.</p></li>
+<li><p><code>TRUE</code>, which appends <code>begin</code> and <code>end</code> columns giving the date range
+over which each station has data. This is useful for checking when a
+station opened and closed before importing its data.</p></li>
+<li><p>A numeric year, or vector of years, which appends the <code>begin</code> and <code>end</code>
+columns and also filters stations by them. If a single year is given, only
+stations which have data at some point in that year are returned. If a
+sequence (e.g., <code>year = 2010:2020</code>) or a length-two vector (e.g.,
+<code>year = c(2010, 2020)</code>) is given, only stations which have data
+spanning the whole period (i.e., began on or before the first year and
+ended on or after the last year) are returned.</p></li>
+</ul><p>These dates are derived from <code><a href="import_ghcn_inventory.html">import_ghcn_inventory()</a></code>, which is a large
+file and can be slow to download the first time it is accessed in an R
+session. For the GHCNh (<code>database = "hourly"</code>), dates have monthly
+resolution: <code>begin</code> is the first day of the first month with data and <code>end</code>
+is the last day of the last month with data. For the GHCNd (<code>database = "daily"</code>), dates have annual resolution: <code>begin</code> is 1 January of the first
+year with data and <code>end</code> is 31 December of the last year with data.
+Stations which do not appear in the inventory will have <code>NA</code> values (and
+are dropped when filtering). Note that a station may have gaps between
+these two dates.</p></dd>
 
 
 <dt id="arg-lat-lng-n-max">lat, lng, n_max<a class="anchor" aria-label="anchor" href="#arg-lat-lng-n-max"></a></dt>

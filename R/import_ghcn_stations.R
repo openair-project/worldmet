@@ -37,6 +37,14 @@
 #'   are dropped when filtering). Note that a station may have gaps between
 #'   these two dates.
 #'
+#'   NOAA's inventory is not always updated as often as the data itself, so it
+#'   can lag behind by several months. `end` should therefore be read as "the
+#'   last data recorded in the inventory" rather than the last data available.
+#'   Stations which were still reporting when the inventory was last updated
+#'   will share the same, most recent `end` date, but are likely to have more
+#'   recent data than this suggests. For the same reason, stations which opened
+#'   after the inventory was last updated will not appear in it.
+#'
 #' @param lat,lng,n_max Decimal latitude (`lat`) and longitude (`lng`) (or other
 #'   Y/X coordinate if using a different `crs`). If provided, the `n_max`
 #'   closest GHCN stations to this coordinate will be returned.

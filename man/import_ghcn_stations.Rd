@@ -48,7 +48,15 @@ is the last day of the last month with data. For the GHCNd (\code{database = "da
 year with data and \code{end} is 31 December of the last year with data.
 Stations which do not appear in the inventory will have \code{NA} values (and
 are dropped when filtering). Note that a station may have gaps between
-these two dates.}
+these two dates.
+
+NOAA's inventory is not always updated as often as the data itself, so it
+can lag behind by several months. \code{end} should therefore be read as "the
+last data recorded in the inventory" rather than the last data available.
+Stations which were still reporting when the inventory was last updated
+will share the same, most recent \code{end} date, but are likely to have more
+recent data than this suggests. For the same reason, stations which opened
+after the inventory was last updated will not appear in it.}
 
 \item{lat, lng, n_max}{Decimal latitude (\code{lat}) and longitude (\code{lng}) (or other
 Y/X coordinate if using a different \code{crs}). If provided, the \code{n_max}

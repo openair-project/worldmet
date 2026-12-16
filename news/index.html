@@ -58,14 +58,19 @@
 <div class="section level3">
 <h3 id="new-features-development-version">New Features<a class="anchor" aria-label="anchor" href="#new-features-development-version"></a></h3>
 <ul><li>
-<code><a href="../reference/import_ghcn_stations.html">import_ghcn_stations()</a></code> gains a <code>year</code> argument, which helps users check when a station opened and closed before importing its data.
+<p><code><a href="../reference/import_ghcn_stations.html">import_ghcn_stations()</a></code> gains a <code>year</code> argument, which helps users check when a station opened and closed before importing its data.</p>
 <ul><li>
 <code>year = TRUE</code> appends <code>begin</code> and <code>end</code> columns giving the date range over which each station has data, derived from <code><a href="../reference/import_ghcn_inventory.html">import_ghcn_inventory()</a></code>. GHCNh dates have monthly resolution, and GHCNd dates have annual resolution. When <code>return = "map"</code>, the dates are also shown in the marker popups.</li>
 <li>
 <code>year</code> can also be a numeric vector of years, which appends the same columns and filters stations by them, similar to <code>year</code> in <code><a href="https://openair-project.github.io/openair/reference/importMeta.html" class="external-link">openair::importMeta()</a></code>. A single year returns stations with data in that year; a range (e.g., <code>year = 2010:2020</code>) returns stations with data spanning the whole period.</li>
 </ul></li>
-<li>
-<code><a href="../reference/import_ghcn_inventory.html">import_ghcn_inventory()</a></code> now caches the inventory per session, so repeated calls (including with a different <code>pivot</code>) no longer re-download NOAA’s large inventory files. Downloads are also more robust, using a longer timeout and retrying interrupted transfers.</li>
+<li><p><code><a href="../reference/import_ghcn_inventory.html">import_ghcn_inventory()</a></code> now caches the inventory per session, so repeated calls (including with a different <code>pivot</code>) no longer re-download NOAA’s large inventory files. Downloads are also more robust, using a longer timeout and retrying interrupted transfers.</p></li>
+<li><p><code>import_ghcn_stations(database = "hourly")</code> now returns <code>icao</code> and <code>iso_code</code> columns, giving each station’s ICAO airport code and ISO country code where available.</p></li>
+</ul></div>
+<div class="section level3">
+<h3 id="bug-fixes-development-version">Bug Fixes<a class="anchor" aria-label="anchor" href="#bug-fixes-development-version"></a></h3>
+<ul><li><p><code>import_ghcn_stations(database = "hourly")</code> now returns correct <code>wmo_id</code> values. Previously, the station’s ISO country code was included in <code>wmo_id</code> (e.g., <code>"GB"</code> for a station with no WMO ID, or <code>"78861 AG"</code> rather than <code>"78861"</code>). The GHCNh station list is now read from NOAA’s CSV file rather than the fixed-width text file, and placeholder text in NOAA’s WMO ID field (e.g., <code>"unkno"</code>) is returned as <code>NA</code>.</p></li>
+<li><p><code>import_ghcn_stations(database = "hourly")</code> now returns <code>NA</code> for the <code>elevation</code> of ~150 stations which NOAA lists as <code>9999</code> or <code>8191</code> m. These are undocumented missing values; NOAA only documents <code>-999.9</code>, which was already treated as missing.</p></li>
 </ul></div>
 </div>
     <div class="section level2">

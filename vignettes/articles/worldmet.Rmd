@@ -1,101 +1,219 @@
 ---
-title: "Using {worldmet} to Locate, Import & Visualise Meteorological Data"
+title: "Getting started with worldmet"
 ---
 
 ```{r, include = FALSE}
 knitr::opts_chunk$set(
   collapse = TRUE,
-  comment = "#>"
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.5,
+  out.width = "100%",
+  dpi = 72,
+  message = FALSE
 )
 ```
+
+**worldmet** provides easy access to surface meteorological data from tens of thousands of sites around the world. It is part of the openair toolkit, and imports data from the US National Oceanic and Atmospheric Administration (NOAA) in a form that is ready to use with [openair](https://openair-project.github.io/openair/) and [openairmaps](https://openair-project.github.io/openairmaps/). Wind speed and direction are particularly important for understanding air pollution, and are often missing from air quality monitoring data, but worldmet provides many other variables too, such as temperature, pressure, humidity, cloud cover and precipitation.
+
+This article is a quick tour. It covers how to find a meteorological station, how to import its data, the arguments that control what is returned, and how to use the data with openair. Each section ends with a link to the relevant part of the [openair book](https://openair-project.github.io/book/) or the function reference, which cover everything in much more depth.
 
 ```{r setup}
 library(worldmet)
 ```
 
-# Importing Hourly Meteorological Data
+# Where the data come from
 
-## Show all sites
+worldmet imports data from two NOAA databases:
 
-The function to use to find which sites are available is `import_ghcn_stations()`.
+- The **Global Historical Climatology Network (GHCN)** is the main source, and is what this article focuses on. It has [hourly](https://www.ncei.noaa.gov/products/global-historical-climatology-network-hourly) (GHCNh), [daily](https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-daily) (GHCNd) and [monthly](https://www.ncei.noaa.gov/products/land-based-station/global-historical-climatology-network-monthly) (GHCNm) products, and its functions all start with `import_ghcn_`.
+- The **Integrated Surface Database (ISD)** is the legacy source. NOAA has stopped updating it, so its data end in 2025, but it remains useful for older analyses. Its functions all start with `import_isd_`.
 
-```{r getmeta}
+In both cases, the process is the same: first find the ID of the station you are interested in, then import its data.
+
+# Finding a station
+
+`import_ghcn_stations()` returns metadata for every station in the GHCNh. The most important column is `id`, which is used to import data, but there is also each station's name, location, elevation and country.
+
+```{r stations}
 import_ghcn_stations()
 ```
 
-A better way to explore available stations is by using `return = "map"`, which shows each station on an interactive map. Click to expand the markers until you find the site of interest (shown by a blue marker), which can then be clicked for further information. The most important information revealed in the marker is the station ID, which is used to access the data.
+There are a lot of stations, so the results can be filtered. `name` searches station names (ignoring case), while `country` and `state` match NOAA's country and state codes exactly. `import_ghcn_countries()` lists the codes; the UK, for example, is `"UK"`.
 
-```{r getmeta_map, out.width="100%"}
-import_ghcn_stations(return = "map")
+```{r stations-name}
+import_ghcn_stations(name = "heathrow", country = "UK")
 ```
 
-## Search based on latitude and longitude
+Often you will already know roughly where you want data for, such as the location of an air quality monitor. Providing a `lat` and `lng` returns the stations nearest to that point (10 by default; see `n_max`), along with their distance from it. Coordinates in other systems (e.g., British National Grid) can be used by setting `crs`.
 
-Often, one has an idea of the region in which a site is of interest. For example, if the interest was in sites close to London, the latitude and longitude can be supplied and a search is carried out of the 10 nearest sites to that location. There is also an option n that can be used in change the number of nearest sites shown. If a lat/lng is provided, clicking on the blue marker will show the approximate distance between the site and the search coordinates.
-
-```{r searchmeta, out.width="100%"}
-import_ghcn_stations(lat = 51.5, lng = 0, return = "map")
+```{r stations-nearest, warning = FALSE}
+import_ghcn_stations(lat = 51.5, lng = -0.1)
 ```
 
-## Importing Data
+## Finding stations on a map
 
-To obtain the data the user must supply a station ID and year(s) of interest. For example, to download data for Heathrow Airport in 2024 (ID `UKI0000EGLL`):
+The easiest way to explore the stations is often on a map. `return = "map"` draws an interactive map: zoom in until you find the site of interest, then click on it to see its ID and other information. If a `lat` and `lng` are given, the search location is shown too.
 
-```{r import, eval=FALSE, echo=TRUE}
-met_london <- import_ghcn_hourly("UKI0000EGLL", year = 2025)
-head(met_london)
+```{r stations-map, warning = FALSE}
+import_ghcn_stations(lat = 51.5, lng = -0.1, return = "map")
 ```
 
-```{r importtrue, eval=TRUE, echo=FALSE}
+`return = "sf"` returns the metadata as an [sf](https://r-spatial.github.io/sf/) object instead, for use in your own spatial analysis.
+
+## Checking what data are available
+
+Not every station has data for every year. `import_ghcn_inventory()` shows how many observations each station has in each month, which is useful for checking that a station has good coverage over the period you need before downloading its data.
+
+```{r inventory, eval = FALSE}
+inventory <- import_ghcn_inventory()
+dplyr::filter(inventory, id == "UKI0000EGLL")
+```
+
+The hourly and daily GHCN products have slightly different sets of stations. Use `database = "daily"` in `import_ghcn_stations()` and `import_ghcn_inventory()` to search the daily product instead.
+
+> **Learn more:** [`import_ghcn_stations()`](https://openair-project.github.io/worldmet/reference/import_ghcn_stations.html), [`import_ghcn_inventory()`](https://openair-project.github.io/worldmet/reference/import_ghcn_inventory.html) and [`import_ghcn_countries()`](https://openair-project.github.io/worldmet/reference/import_ghcn_countries.html).
+
+# Importing hourly data
+
+`import_ghcn_hourly()` imports data for one or more stations and years. For example, London Heathrow Airport (ID `UKI0000EGLL`) in 2025:
+
+```{r import, eval = FALSE}
+met_london <- import_ghcn_hourly(station = "UKI0000EGLL", year = 2025)
+met_london
+```
+
+```{r import-cached, echo = FALSE}
 load("met_london.RData")
-head(met_london)
+met_london
 ```
 
-A wind rose (for example) can easily be plotted using `openair`:
+Several stations and years can be imported at once, e.g., `year = 2020:2025`. If `year` is left as `NULL`, all available years are imported, which can take a while for stations with a long history.
 
-```{r windrose}
-# use function from openair
+## Your data
+
+The result is a data frame in which each row is an hour and each column is a variable, with the station's ID, name and location alongside. It is designed to be used straight away with openair:
+
+- `date`: the date-time of each measurement, as a `POSIXct` column. **Times are always in UTC**, which may need to be taken into account when combining the data with local measurements.
+- `ws` and `wd`: wind speed (m/s) and wind direction (degrees, with 0/360 as north), which are the names that openair's directional analysis functions expect.
+- Other columns include `air_temp` (°C), `atmos_pres` (hPa), `rh` (%), `visibility` (km), `cl` (cloud cover, in oktas) and `precip` (mm).
+
+The full list of variables and their units is in the "Data Definition" section of `?import_ghcn_hourly`.
+
+## Common arguments
+
+A few arguments control what `import_ghcn_hourly()` returns:
+
+- `hourly`: some stations measure more often than once an hour. By default these are averaged to hourly values (with wind direction correctly averaged as a vector); `hourly = FALSE` returns the raw data.
+- `extra`: by default, a selection of the most commonly used variables is returned. `extra = TRUE` returns everything available, such as wind gusts, sea level pressure and snow depth.
+- `abbr_names`: by default, column names are shortened (e.g., `wind_speed` becomes `ws`). `abbr_names = FALSE` keeps the longer names used by NOAA.
+- `append_codes` and `codes`: NOAA attaches quality and source codes to each measurement. `append_codes = TRUE` adds these as extra columns, which can be used to check or filter the data.
+- `source`: the data are available as pipe-delimited text files (`"psv"`, the default) or as Parquet files (`"parquet"`), which are usually faster to download but need the [arrow](https://arrow.apache.org/docs/r/) package.
+
+> **Learn more:** [`import_ghcn_hourly()`](https://openair-project.github.io/worldmet/reference/import_ghcn_hourly.html) and [Accessing meteorological data](https://openair-project.github.io/book/sections/data-access/access-met-data.html).
+
+# Daily and monthly data
+
+For longer-term or climatological analyses, daily or monthly data may be more appropriate than hourly data:
+
+- `import_ghcn_daily()` imports daily data, such as maximum and minimum temperatures, precipitation and snowfall. Each station's data are stored in a single file, so all years are downloaded even if `year` is set to filter the result.
+- `import_ghcn_monthly_temp()` imports monthly average temperatures for every station in the GHCNm. This is a large download, and returns a list with a station `inventory` and the `data`.
+- `import_ghcn_monthly_prcp()` imports monthly total precipitation for specific stations.
+
+```{r daily, eval = FALSE}
+# daily data for Heathrow - note the different station ID in the GHCNd
+import_ghcn_stations(name = "heathrow", database = "daily")
+heathrow_daily <- import_ghcn_daily(station = "UKM00003772", year = 2020:2025)
+```
+
+> **Learn more:** [`import_ghcn_daily()`](https://openair-project.github.io/worldmet/reference/import_ghcn_daily.html) and [`import_ghcn_monthly_temp()`](https://openair-project.github.io/worldmet/reference/import_ghcn_monthly.html).
+
+# Using the data with openair
+
+Because worldmet uses the column names openair expects, its data can be passed straight into openair functions. For example, `openair::windRose()` summarises the wind conditions at Heathrow:
+
+```{r wind-rose, fig.width = 5, fig.height = 5}
 openair::windRose(met_london)
 ```
 
-# Data Types
+Any other variable can be analysed too, such as temperature with `openair::timeVariation()`:
 
-`worldmet` can access data from the newer Global Historic Climate Network (GHCN) and the legacy Integrated Surface Database (ISD). The ISD can be accessed using:
-
-- `import_isd_stations()` to obtain metadata, and
-
-- `import_isd_hourly()` and `import_isd_lite()` to obtain measurement data.
-
-The GHCN contains other products outside of hourly data. Also available in `worldmet` are:
-
-- `import_ghcn_daily()`, which imports daily average data. Users may select specific stations, but all available years for that station will be downloaded.
-
-- `import_ghcn_monthly_temp()`, which imports monthly average temperatures for the entire GHCN.
-
-- `import_ghcn_monthly_prcp()`, which imports monthly total precipitation for specific stations.
-
-# Parallel Processing
-
-If you are importing a lot of meteorological data, this can take a long while. This is because each combination of year and station (for hourly data) requires downloading a separate data file from NOAA's online data directory, and the time each download takes can quickly add up. Many functions in `worldmet` can use parallel processing to speed downloading up, powered by the capable `{mirai}` package. If users have any `{mirai}` "daemons" set, certain files will be downloaded in parallel. The greatest benefits will be seen if you spawn as many daemons as you have cores on your machine, although one fewer than the available cores is often a good rule of thumb. Your mileage may vary, however, and naturally spawning more daemons than station-year combinations will lead to diminishing returns.
-
-```r
-# set workers - once per session
-mirai::daemons(4)
-
-# import lots of data - NB: no change in import_ghcn_hourly()!
-big_met <- import_ghcn_hourly(code = "UKI0000EGLL", year = 2010:2025)
+```{r time-variation, fig.height = 6}
+openair::timeVariation(met_london, pollutant = "air_temp", ylab = "Temperature (°C)")
 ```
 
-The following functions support `{mirai}`-powered parallelism.
+## Combining with air quality data
 
-- `import_ghcn_hourly()`
+worldmet is most useful when combined with air quality data that lack their own meteorological measurements. As both share a `date` column, they can be joined together. When doing so, make sure both are in the same time zone (worldmet data are always in UTC) and are averaged to the same time period. Note that if the air quality data already have `ws` and `wd` columns, these should be removed first to avoid duplicate columns.
 
-- `import_ghcn_daily()`
+```{r combine, eval = FALSE}
+# import air quality data from London Marylebone Road
+aq <- openair::importUKAQ(site = "my1", year = 2025, meteo = FALSE)
 
-- `import_ghcn_monthly_prcp()` (but **not** `import_ghcn_monthly_temp()`)
+# keep only the date and met variables
+met <- dplyr::select(met_london, date, ws, wd, air_temp, rh)
 
-- `import_isd_hourly()`
+# join and analyse
+aq_met <- dplyr::left_join(aq, met, by = "date")
+openair::polarPlot(aq_met, pollutant = "nox")
+```
 
-- `import_isd_lite()`
+The [openairmaps](https://openair-project.github.io/openairmaps/) package can then show the results on a map, and [deweather](https://openair-project.github.io/deweather/) can use the meteorological data to remove the effect of the weather from air quality trends.
 
-> Historically, parallelism in `{worldmet}` was achieved with `{doParallel}`, `{foreach}` and `{parallel}` and was activated using the `n.cores` argument of the legacy `importNOAA()` function. While this will still work (with a deprecation warning), it is recommended users set their own daemons and use `import_isd_hourly()` instead. This should avoid any issues with mistakenly spawning too many daemons, or accidentally spawning daemons within other daemons.
+> **Learn more:** [Accessing meteorological data](https://openair-project.github.io/book/sections/data-access/access-met-data.html) and [Wind and pollution roses](https://openair-project.github.io/book/sections/directional-analysis/wind-roses.html).
+
+# Making imports faster
+
+Each combination of station and year is a separate file on NOAA's servers, so importing many stations or years can take a while. If [mirai](https://mirai.r-lib.org/) "daemons" (background R processes) have been started, worldmet will automatically download the files in parallel. Start the daemons once per session; nothing about the import functions themselves needs to change:
+
+```{r mirai, eval = FALSE}
+mirai::daemons(4)
+big_met <- import_ghcn_hourly(station = "UKI0000EGLL", year = 2010:2025)
+```
+
+The greatest benefit usually comes from starting one fewer daemon than the number of cores on your machine, although starting more daemons than there are files to download gives no further benefit. Parallel downloads are supported by `import_ghcn_hourly()`, `import_ghcn_daily()`, `import_ghcn_monthly_prcp()`, `import_isd_hourly()` and `import_isd_lite()`.
+
+> Historically, parallelism in worldmet was controlled by the `n.cores` argument of the legacy `importNOAA()` function. This still works (with a deprecation warning), but setting your own daemons is recommended instead.
+
+# Exporting data
+
+Imported data are ordinary data frames, so they can be saved with any R function. worldmet also has two helpers:
+
+- `write_met()` saves the data with one file per station and year, as `.rds`, delimited text (e.g., `.csv`) or Parquet files. This is useful for building up a local archive of meteorological data.
+- `write_adms()` writes hourly data in the `.MET` format used by the [ADMS](https://www.cerc.co.uk/environmental-software.html) dispersion models, optionally interpolating short gaps in the data.
+
+```{r export, eval = FALSE}
+# one csv file per station and year
+write_met(met_london, path = "met-data", ext = "delim")
+
+# an ADMS met file, filling gaps of up to 2 hours
+write_adms(met_london, file = "heathrow.MET", interp = TRUE, max_gap = 2)
+```
+
+> **Learn more:** [`write_met()`](https://openair-project.github.io/worldmet/reference/write_met.html) and [`write_adms()`](https://openair-project.github.io/worldmet/reference/write_adms.html).
+
+# The Integrated Surface Database
+
+The legacy ISD works in a similar way to the GHCN, with its own station IDs (e.g., `"037720-99999"` for Heathrow):
+
+- `import_isd_stations()` finds stations, with the same `lat`, `lng` and `return = "map"` options as `import_ghcn_stations()`.
+- `import_isd_hourly()` imports hourly data, including a wider range of variables such as present weather codes (see `weatherCodes`).
+- `import_isd_lite()` imports the "Lite" version of the data, a smaller set of common variables with values assigned to the top of each hour.
+
+```{r isd, eval = FALSE}
+import_isd_stations(lat = 51.5, lng = -0.1)
+heathrow_isd <- import_isd_hourly(code = "037720-99999", year = 2020)
+```
+
+As NOAA no longer updates the ISD, the GHCN is recommended for new work, especially for recent data. Older worldmet functions, such as `importNOAA()` and `getMeta()`, still work but are deprecated in favour of the functions described here.
+
+> **Learn more:** [`import_isd_stations()`](https://openair-project.github.io/worldmet/reference/import_isd_stations.html) and [`import_isd_hourly()`](https://openair-project.github.io/worldmet/reference/import_isd_hourly.html).
+
+# Where next?
+
+This article only scratches the surface. To go further:
+
+- The [openair book](https://openair-project.github.io/book/) has a chapter on [accessing meteorological data](https://openair-project.github.io/book/sections/data-access/access-met-data.html), and many examples of using it to analyse air quality data.
+- The [function reference](https://openair-project.github.io/worldmet/reference/) documents every function and argument, including the full list of variables available in each database. In R, use `?` (e.g., `?import_ghcn_hourly`).
+- The wider openair toolkit includes [openair](https://openair-project.github.io/openair/) for analysing air quality data, [openairmaps](https://openair-project.github.io/openairmaps/) for interactive maps, and [deweather](https://openair-project.github.io/deweather/) for removing the effect of the weather from air quality data.
+- If you get stuck, see [Getting help](https://openair-project.github.io/book/sections/appendices/appendix-gethelp.html).

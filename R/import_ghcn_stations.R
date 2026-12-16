@@ -177,6 +177,10 @@ import_ghcn_stations <-
         # a few hundred stations have truncated text (e.g., "unkno") in place of
         # a WMO ID
         meta$wmo_id[!grepl("^[0-9]+$", meta$wmo_id)] <- NA_character_
+
+        # NOAA only documents -999.9 as a missing elevation, but 9999 and 8191
+        # (2^13 - 1) are also used as undocumented missing values
+        meta$elevation[meta$elevation %in% c(9999, 8191)] <- NA_real_
       }
 
       if (database == "daily") {

@@ -14,6 +14,8 @@
 
 - `import_ghcn_stations(database = "hourly")` now returns correct `wmo_id` values. Previously, the station's ISO country code was included in `wmo_id` (e.g., `"GB"` for a station with no WMO ID, or `"78861 AG"` rather than `"78861"`). The GHCNh station list is now read from NOAA's CSV file rather than the fixed-width text file, and placeholder text in NOAA's WMO ID field (e.g., `"unkno"`) is returned as `NA`.
 
+- `import_ghcn_stations(database = "hourly")` now returns `NA` for the `elevation` of ~150 stations which NOAA lists as `9999` or `8191` m. These are undocumented missing values; NOAA only documents `-999.9`, which was already treated as missing.
+
 # worldmet 1.2.0
 
 ## New Features
